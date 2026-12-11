@@ -5,9 +5,11 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Day-ahead results are published ~11:45-12:00 UTC. Poll often around then,
-    # and every 3 hours otherwise as a fallback. (GitHub cron runs in UTC and may be delayed.)
-    - cron: "*/20 11-14 * * *"
+    # Nord Pool publishes day-ahead prices ~12:45 CET/CEST = ~13:45 Vilnius time,
+    # i.e. ~11:45 UTC in winter and ~10:45 UTC in summer. GitHub cron is UTC-only,
+    # so poll every 15 min 11:00-12:45 UTC (winter 13:00-14:45, summer 14:00-15:45
+    # Vilnius), plus every 3 hours as a fallback. GitHub may delay scheduled runs.
+    - cron: "*/15 11-12 * * *"
     - cron: "7 */3 * * *"
 
 permissions:
