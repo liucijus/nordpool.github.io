@@ -79,6 +79,10 @@ export function validateConfig(config) {
     seen.add(p.validFrom);
   });
   if (errs.length) return errs;
+  const lv = config.priceLevels;
+  if (lv && !(Number.isFinite(lv.cheapBelow) && Number.isFinite(lv.expensiveAbove) && lv.cheapBelow <= lv.expensiveAbove)) {
+    errs.push("priceLevels: cheapBelow and expensiveAbove must be numbers (EUR/kWh) with cheapBelow <= expensiveAbove");
+  }
   for (const p of resolvePeriods(config)) {
     const s = toSettings(p);
     const where = `period from ${p.validFrom}`;

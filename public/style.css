@@ -8,6 +8,10 @@
   --series-1: #257de0;
   --series-1-muted: #a9c9f0;
   --now: #191919;
+  --good: #0aac23;
+  --good-muted: #a6e2b0;
+  --bad: #dc3c3d;
+  --bad-muted: #f1b3b3;
   --warn-bg: #fff4d6;
   --warn-border: #f2a600;
 }
@@ -22,6 +26,8 @@
     --series-1: #338ced;
     --series-1-muted: #23466e;
     --now: #efefef;
+    --good-muted: #1f5527;
+    --bad-muted: #6a2a2a;
     --warn-bg: #3a2f10;
     --warn-border: #d28e05;
   }
@@ -115,3 +121,15 @@ a { color: inherit; }
 .formula-table td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
 .formula-table tr.total td { font-weight: 650; border-bottom: none; border-top: 2px solid var(--text-secondary); }
 @media (max-width: 600px) { .formula-table td:nth-child(2) { display: none; } }
+.chart .bar.lvl-cheap { fill: var(--good); }
+.chart .bar.lvl-cheap.past { fill: var(--good-muted); }
+.chart .bar.lvl-expensive { fill: var(--bad); }
+.chart .bar.lvl-expensive.past { fill: var(--bad-muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.82rem; color: var(--text-secondary); margin: 0 0 8px; }
+.legend .lg { display: inline-flex; align-items: center; gap: 6px; }
+.legend .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.sw.cheap { background: var(--good); } .sw.normal { background: var(--series-1); } .sw.expensive { background: var(--bad); }
+.badge { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 1px 7px; border-radius: 10px; color: #fff; vertical-align: 1px; margin-left: 4px; }
+.badge.cheap { background: #0a7d1c; } .badge.expensive { background: var(--bad); }
+.panel tr.row-cheap td:first-child { box-shadow: inset 3px 0 0 var(--good); padding-left: 6px; }
+.panel tr.row-expensive td:first-child { box-shadow: inset 3px 0 0 var(--bad); padding-left: 6px; }

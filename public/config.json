@@ -5,6 +5,11 @@
     "A fee can be a number or an object of components that are summed, so a later period can change just one component.",
     "Ignitis bills quote prices incl. VAT (supplierMarginIncludesVat: true; distribution fees are always incl. VAT)."
   ],
+  "priceLevels": {
+    "_readme": "Colour slots by the raw Nord Pool price (EUR/kWh, excl. VAT and fees): green below cheapBelow, red above expensiveAbove.",
+    "cheapBelow": 0.10,
+    "expensiveAbove": 0.30
+  },
   "twoZoneSchedule": {
     "_readme": "Hours (Vilnius local time) when the DAY rate applies on weekdays; weekends are night rate. A period can override this too.",
     "winter": { "dayStart": 7, "dayEnd": 23 },

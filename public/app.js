@@ -8,6 +8,20 @@ const $ = (id) => document.getElementById(id);
 let periods = [];    // resolved tariff history from config.json
 let custom = null;   // optional browser-only override, applied to all dates
 let data = null;     // prices.json
+let levels = { cheapBelow: 0.10, expensiveAbove: 0.30 }; // Nord Pool €/kWh thresholds (config.priceLevels)
+const LEVEL_LABEL = { cheap: "Cheap", normal: "Normal", expensive: "Expensive" };
+const LEVEL_ICON = { cheap: "▼", normal: "", expensive: "▲" };
+function levelOf(npMwh) {
+  const kwh = npMwh / 1000;
+  return kwh < levels.cheapBelow ? "cheap" : kwh > levels.expensiveAbove ? "expensive" : "normal";
+}
+const ct = (eurKwh) => `${+(eurKwh * 100).toFixed(2)} ct`;
+const legendHtml = () =>
+  `<span class="lg"><i class="sw cheap"></i>${LEVEL_ICON.cheap} Cheap – Nord Pool below ${ct(levels.cheapBelow)}</span>` +
+  `<span class="lg"><i class="sw normal"></i>Normal</span>` +
+  `<span class="lg"><i class="sw expensive"></i>${LEVEL_ICON.expensive} Expensive – Nord Pool above ${ct(levels.expensiveAbove)}</span>` +
+  `<span class="lg muted">(per kWh, before VAT and fees)</span>`;
+const badge = (lvl) => lvl === "normal" ? "" : `<span class="badge ${lvl}">${LEVEL_ICON[lvl]} ${LEVEL_LABEL[lvl]}</span>`;
 
 // ---------- labels ----------
 const dayLabel = (key) =>
@@ -56,7 +70,7 @@ function computeSlots(prices) {
       zone = "one-zone";
       dist = +st.oneZone || 0;
     }
-    return { t, l, spotMwh, rawMwh: p, energy, dist, zone, total: energy + dist, tariffFrom: st.period.validFrom };
+    return { t, l, spotMwh, rawMwh: p, level: levelOf(p), energy, dist, zone, total: energy + dist, tariffFrom: st.period.validFrom };
   });
 }
 
@@ -129,7 +143,7 @@ function renderChart(el, slots, nowT, yDomain) {
   slots.forEach((s, i) => {
     const x = ml + pos(s) * slotW + gap / 2;
     const past = s.t + 900 <= nowT;
-    bars += `<path class="bar${past ? " past" : ""}" d="${barPath(x, y0, y(s.total), slotW - gap, 2)}"/>`;
+    bars += `<path class="bar lvl-${s.level}${past ? " past" : ""}" d="${barPath(x, y0, y(s.total), slotW - gap, 2)}"/>`;
     hits += `<rect class="hit" data-i="${i}" x="${ml + pos(s) * slotW}" y="${mt}" width="${slotW}" height="${ih}"/>` +
             `<rect class="hl" x="${x - 1}" y="${Math.min(y0, y(s.total)) - 1}" width="${slotW - gap + 2}" height="${Math.abs(y0 - y(s.total)) + 2}" rx="2"/>`;
   });
@@ -151,7 +165,7 @@ function renderChart(el, slots, nowT, yDomain) {
   el.querySelectorAll(".hit").forEach((r) => {
     const s = slots[+r.dataset.i];
     r.addEventListener("mousemove", (e) => showTip(e,
-      `<b>${slotRange(s)}</b><br>Final: <b>${fmt(s.total)} €/kWh</b><br>` +
+      `<b>${slotRange(s)}</b>${s.level === "normal" ? "" : ` · ${LEVEL_ICON[s.level]} ${LEVEL_LABEL[s.level]}`}<br>Final: <b>${fmt(s.total)} €/kWh</b><br>` +
       `Nord Pool: ${fmt(s.rawMwh, 2)} €/MWh<br>` +
       `Energy+margin+VAT: ${fmt(s.energy)}<br>Distribution (${s.zone}): ${fmt(s.dist)}<br><span style="opacity:.7">Tariff from ${s.tariffFrom}</span>`));
     r.addEventListener("mouseleave", hideTip);
@@ -349,7 +363,7 @@ function render() {
   const i = all.findIndex((s) => nowT >= s.t && nowT < s.t + 900);
   const cur = all[i], next = all[i + 1];
   if (cur) {
-    $("now-slot").textContent = slotRange(cur);
+    $("now-slot").innerHTML = `${slotRange(cur)} ${badge(cur.level)}`;
     $("now-price").textContent = fmt(cur.total);
     $("now-breakdown").textContent =
       `Nord Pool ${fmt(cur.rawMwh, 2)} €/MWh → energy incl. margin & VAT ${fmt(cur.energy)} + distribution (${cur.zone}) ${fmt(cur.dist)}`;
@@ -358,7 +372,7 @@ function render() {
     $("now-breakdown").textContent = "No price for the current slot in the data.";
   }
   if (next) {
-    $("next-slot").textContent = slotRange(next);
+    $("next-slot").innerHTML = `${slotRange(next)} ${badge(next.level)}`;
     $("next-price").textContent = fmt(next.total);
   }
   if (today.length) {
@@ -383,8 +397,8 @@ function render() {
 
   // Table
   const rows = [...today, ...tomorrow].map((s) =>
-    `<tr><td>${s.l.dateKey === todayKey ? "Today" : "Tomorrow"} ${slotRange(s)}</td><td>${fmt(s.rawMwh, 2)}</td><td>${fmt(s.energy)}</td><td>${fmt(s.dist)}</td><td><b>${fmt(s.total)}</b></td></tr>`).join("");
-  $("table").innerHTML = `<div class="table-wrap"><table><thead><tr><th>Slot</th><th>Nord Pool €/MWh</th><th>Energy €/kWh</th><th>Distribution €/kWh</th><th>Final €/kWh</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    `<tr class="row-${s.level}"><td>${s.l.dateKey === todayKey ? "Today" : "Tomorrow"} ${slotRange(s)}</td><td>${fmt(s.rawMwh, 2)}</td><td>${LEVEL_LABEL[s.level]}</td><td>${fmt(s.energy)}</td><td>${fmt(s.dist)}</td><td><b>${fmt(s.total)}</b></td></tr>`).join("");
+  $("table").innerHTML = `<div class="table-wrap"><table><thead><tr><th>Slot</th><th>Nord Pool €/MWh</th><th>Level</th><th>Energy €/kWh</th><th>Distribution €/kWh</th><th>Final €/kWh</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 
   // Warnings
   const warns = [];
@@ -464,6 +478,8 @@ async function main() {
     const errs = validateConfig(config);
     if (errs.length) throw new Error("config.json: " + errs.join("; "));
     periods = resolvePeriods(config);
+    if (config.priceLevels) levels = { cheapBelow: config.priceLevels.cheapBelow, expensiveAbove: config.priceLevels.expensiveAbove };
+    document.querySelectorAll(".legend").forEach((el) => (el.innerHTML = legendHtml()));
     loadCustom();
     await loadData();
   } catch (err) {

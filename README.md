@@ -54,6 +54,10 @@ Example: ESO's 2027 transmission price changes, and later the Ignitis margin cha
 | `billing` | `15min`, or `hourly` if the plan bills on the hourly average |
 | `twoZoneSchedule` | Hours when the day rate applies (top level, can be overridden per period) |
 
+`priceLevels` (top level) sets the chart colours: a slot is **green** when the raw Nord
+Pool price is below `cheapBelow` and **red** above `expensiveAbove` (€/kWh, before VAT and
+fees; defaults are 0.10 and 0.30).
+
 Run `node scripts/check-config.mjs` to validate the file and see the resolved
 periods. CI runs the same check and won't deploy a broken config.
 
