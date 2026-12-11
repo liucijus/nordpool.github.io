@@ -29,18 +29,31 @@
       <div class="value"><span id="now-price">–</span> <span class="unit">€/kWh</span></div>
       <div class="breakdown" id="now-breakdown"></div>
     </div>
-    <div class="tile">
+    <div class="tile next">
       <div class="label">Next slot <span id="next-slot"></span></div>
       <div class="value sm"><span id="next-price">–</span> <span class="unit">€/kWh</span></div>
     </div>
-    <div class="tile">
+    <div class="tile desk-only">
       <div class="label">Today min / avg / max</div>
       <div class="value sm" id="today-stats">–</div>
     </div>
-    <div class="tile">
-      <div class="label">Cheapest upcoming hour</div>
+    <div class="tile cheap-tile">
+      <div class="label">Cheapest<span class="long"> upcoming</span> hour</div>
       <div class="value sm" id="cheapest">–</div>
     </div>
+  </section>
+
+  <section class="chart-block">
+    <div class="legend"></div>
+    <h2 id="title-today">Today</h2>
+    <p class="day-summary" id="today-summary"></p>
+    <div class="chart" id="chart-today"></div>
+  </section>
+
+  <section class="chart-block">
+    <h2 id="title-tomorrow">Tomorrow</h2>
+    <p class="day-summary" id="tomorrow-summary"></p>
+    <div class="chart" id="chart-tomorrow"></div>
   </section>
 
   <section class="chart-block" id="formula-block">
@@ -48,18 +61,6 @@
     <p class="formula" id="formula-line"></p>
     <div id="formula-table"></div>
     <p class="hint" id="formula-note"></p>
-  </section>
-
-  <section class="chart-block">
-    <div class="legend"></div>
-    <h2 id="title-today">Today – final price per 15 min (€/kWh)</h2>
-    <div class="chart" id="chart-today"></div>
-  </section>
-
-  <section class="chart-block">
-    <h2 id="title-tomorrow">Tomorrow – final price per 15 min (€/kWh)</h2>
-    <p class="day-summary" id="tomorrow-summary"></p>
-    <div class="chart" id="chart-tomorrow"></div>
   </section>
 
   <section class="chart-block" id="history" hidden>

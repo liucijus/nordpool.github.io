@@ -19,10 +19,10 @@ function levelOf(npMwh) {
 }
 const ct = (eurKwh) => `${+(eurKwh * 100).toFixed(2)} ct`;
 const legendHtml = () =>
-  `<span class="lg"><i class="sw cheap"></i>${LEVEL_ICON.cheap} Cheap – Nord Pool below ${ct(levels.cheapBelow)}</span>` +
-  `<span class="lg"><i class="sw normal"></i>Normal</span>` +
-  `<span class="lg"><i class="sw expensive"></i>${LEVEL_ICON.expensive} Expensive – Nord Pool above ${ct(levels.expensiveAbove)}</span>` +
-  `<span class="lg muted">(per kWh, before VAT and fees)</span>`;
+  `<span class="lg"><i class="sw cheap"></i><span>${LEVEL_ICON.cheap} Cheap<span class="long"> – Nord Pool</span> &lt; ${ct(levels.cheapBelow)}</span></span>` +
+  `<span class="lg"><i class="sw normal"></i><span>Normal</span></span>` +
+  `<span class="lg"><i class="sw expensive"></i><span>${LEVEL_ICON.expensive} Expensive<span class="long"> – Nord Pool</span> &gt; ${ct(levels.expensiveAbove)}</span></span>` +
+  `<span class="lg muted long-note">(per kWh, before VAT and fees)</span>`;
 const badge = (lvl) => lvl === "normal" ? "" : `<span class="badge ${lvl}">${LEVEL_ICON[lvl]} ${LEVEL_LABEL[lvl]}</span>`;
 
 // ---------- labels ----------
@@ -117,7 +117,7 @@ function renderChart(el, slots, nowT, yDomain) {
     return;
   }
   const W = Math.max(300, Math.round(el.clientWidth || 1000));
-  const H = W < 600 ? 220 : 260, ml = 40, mr = 4, mt = 18, mb = 24;
+  const H = W < 600 ? 170 : 240, ml = 36, mr = 4, mt = 16, mb = 22;
   const iw = W - ml - mr, ih = H - mt - mb;
   const [lo, hi] = yDomain;
   const y = (v) => mt + ih - ((v - lo) / (hi - lo)) * ih;
@@ -355,6 +355,19 @@ function cheapestHour(slots) {
 }
 const windowLabel = (b) => `${b.from.l.hhmm}–${local(b.to.t + 900).hhmm}`;
 
+// Min/avg/max, cheapest hour and cheap/expensive time for a (complete) day.
+function renderDaySummary(el, day) {
+  if (!day.length) { el.innerHTML = ""; return; }
+  const v = day.map((s) => s.total);
+  const best = cheapestHour(day);
+  const n = (lvl) => day.filter((s) => s.level === lvl).length;
+  const hours = (k) => (k ? `${+(k / 4).toFixed(2)} h` : "none");
+  el.innerHTML =
+    `<span><span class="muted">Min/avg/max</span> <b>${fmt(Math.min(...v), 3)} / ${fmt(avg(v), 3)} / ${fmt(Math.max(...v), 3)}</b></span>` +
+    (best ? `<span><span class="muted">Cheapest hour</span> <b>${windowLabel(best)}</b></span>` : "") +
+    `<span><span class="muted">${LEVEL_ICON.cheap} Cheap</span> ${hours(n("cheap"))} · <span class="muted">${LEVEL_ICON.expensive} Expensive</span> ${hours(n("expensive"))}</span>`;
+}
+
 function renderTomorrowSummary(tomorrow, tomorrowKey) {
   const el = $("tomorrow-summary");
   const complete = tomorrow.length && tomorrow.length >= 90;
@@ -365,14 +378,7 @@ function renderTomorrowSummary(tomorrow, tomorrowKey) {
       : `<span class="muted">Not available yet. Nord Pool publishes around 13:45; this site updates at ${updates.publishedBy} Vilnius time and the page refreshes itself.</span>`;
     return;
   }
-  const v = tomorrow.map((s) => s.total);
-  const best = cheapestHour(tomorrow);
-  const n = (lvl) => tomorrow.filter((s) => s.level === lvl).length;
-  const hours = (k) => (k ? `${+(k / 4).toFixed(2)} h (${k} slot${k === 1 ? "" : "s"})` : "none");
-  el.innerHTML =
-    `<span><span class="muted">Min / avg / max</span> <b>${fmt(Math.min(...v))} / ${fmt(avg(v))} / ${fmt(Math.max(...v))}</b> €/kWh</span>` +
-    (best ? `<span><span class="muted">Cheapest hour</span> <b>${windowLabel(best)}</b> (${fmt(best.avg)})</span>` : "") +
-    `<span><span class="muted">${LEVEL_ICON.cheap} Cheap</span> ${hours(n("cheap"))} · <span class="muted">${LEVEL_ICON.expensive} Expensive</span> ${hours(n("expensive"))}</span>`;
+  renderDaySummary(el, tomorrow);
 }
 
 // ---------- page ----------
@@ -390,11 +396,14 @@ function render() {
   const pad = (hi - lo) * 0.06;
   const domain = [lo < 0 ? lo - pad : 0, hi + pad];
 
-  $("title-today").textContent = `Today, ${dayLabel(todayKey)} – final price per 15 min (€/kWh)`;
-  $("title-tomorrow").textContent = `Tomorrow, ${dayLabel(tomorrowKey)} – final price per 15 min (€/kWh)`;
+  const shortDay = (k) => new Date(k + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const titleHtml = (name, k) => `${name} <span class="muted">· ${shortDay(k)}</span> <span class="title-unit">final price, €/kWh<span class="long"> per 15 min</span></span>`;
+  $("title-today").innerHTML = titleHtml("Today", todayKey);
+  $("title-tomorrow").innerHTML = titleHtml("Tomorrow", tomorrowKey);
   renderChart($("chart-today"), today, nowT, domain);
   renderChart($("chart-tomorrow"), tomorrow, nowT, domain);
   renderTomorrowSummary(tomorrow, tomorrowKey);
+  renderDaySummary($("today-summary"), today);
 
   const i = all.findIndex((s) => nowT >= s.t && nowT < s.t + 900);
   const cur = all[i], next = all[i + 1];
