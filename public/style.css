@@ -108,3 +108,10 @@ a { color: inherit; }
 .sub-h { font-size: 0.9rem; font-weight: 600; margin: 14px 0 6px; color: var(--text-secondary); }
 .chart .bar.sel { fill: var(--now); }
 .chart .hit.pick { cursor: pointer; }
+.formula { font-size: 1.05rem; font-variant-numeric: tabular-nums; margin: 4px 0 10px; }
+.muted { color: var(--text-secondary); }
+.formula-table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.92rem; }
+.formula-table td { padding: 4px 16px 4px 0; border-bottom: 1px solid var(--grid); }
+.formula-table td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
+.formula-table tr.total td { font-weight: 650; border-bottom: none; border-top: 2px solid var(--text-secondary); }
+@media (max-width: 600px) { .formula-table td:nth-child(2) { display: none; } }

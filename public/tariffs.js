@@ -25,6 +25,12 @@ export function feeValue(fee) {
   return 0;
 }
 
+/** Named parts of a fee: [{ key, value }]. A plain number is a single unnamed part. */
+export function feeComponents(fee) {
+  if (isObj(fee)) return Object.entries(fee).filter(([k]) => !k.startsWith("_")).map(([key, v]) => ({ key, value: +v || 0 }));
+  return [{ key: null, value: +fee || 0 }];
+}
+
 /** Returns periods sorted by date, each fully resolved (inherited fields filled in). */
 export function resolvePeriods(config) {
   const list = [...(config.tariffs || [])].sort((a, b) => a.validFrom.localeCompare(b.validFrom));

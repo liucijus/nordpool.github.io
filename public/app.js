@@ -1,5 +1,5 @@
 // Lithuanian Nord Pool price viewer — computes final price per 15-min slot.
-import { resolvePeriods, tariffFor, toSettings, validateConfig } from "./tariffs.js";
+import { resolvePeriods, tariffFor, toSettings, validateConfig, feeComponents } from "./tariffs.js";
 import { TZ, local, addDays } from "./time.js";
 
 const STORAGE_KEY = "np-lt-custom-v2";
@@ -156,6 +156,54 @@ function renderChart(el, slots, nowT, yDomain) {
       `Energy+margin+VAT: ${fmt(s.energy)}<br>Distribution (${s.zone}): ${fmt(s.dist)}<br><span style="opacity:.7">Tariff from ${s.tariffFrom}</span>`));
     r.addEventListener("mouseleave", hideTip);
   });
+}
+
+// ---------- formula breakdown ----------
+const COMPONENT_LABELS = {
+  transmission: "ESO transmission (persiuntimas)",
+  viap: "VIAP – public interest services",
+  sppd: "SPPD – distribution supplement",
+};
+const sign = (v, d = 7) => (v < 0 ? "− " : "+ ") + Math.abs(v).toFixed(d).replace(/0+$/, "").replace(/\.$/, "");
+const num = (v, d = 7) => (+v.toFixed(d)).toString();
+
+function renderFormula(cur, todayKey) {
+  const st = settingsFor(cur ? cur.l.dateKey : todayKey);
+  const vat = st.vat, vf = 1 + vat;
+  const marginIncl = st.supplierMarginIncludesVat ? st.supplierMargin : st.supplierMargin * vf;
+
+  // Distribution parts for the zone that applies now.
+  const zone = cur ? cur.zone : st.distMode === "two-zone" ? "day" : "one-zone";
+  const feeKey = zone === "one-zone" ? "oneZone" : zone;
+  const rawFee = custom ? st[feeKey] : st.period.distribution?.[feeKey];
+  const parts = feeComponents(rawFee).map((c) => ({
+    label: c.key ? COMPONENT_LABELS[c.key] || c.key : `Distribution fee${zone === "one-zone" ? "" : ` (${zone})`}`,
+    value: c.value,
+  }));
+  const fixed = marginIncl + parts.reduce((a, c) => a + c.value, 0);
+
+  $("formula-line").innerHTML =
+    `Final €/kWh = Nord Pool €/MWh ÷ 1000 × ${num(vf, 4)} <span class="muted">(VAT ${Math.round(vat * 100)}%)</span> ${sign(fixed)} ` +
+    `<span class="muted">(margin + distribution${zone === "one-zone" ? "" : `, ${zone} zone`})</span>`;
+
+  const rows = [];
+  if (cur) {
+    const spotKwh = cur.spotMwh / 1000;
+    rows.push([`Nord Pool price${st.billing === "hourly" ? " (hourly average)" : ""}, ${slotRange(cur)}`, `${fmt(cur.spotMwh, 2)} €/MWh ÷ 1000`, fmt(spotKwh, 5)]);
+    rows.push([`× ${num(vf, 4)} VAT`, "", fmt(spotKwh * vf, 5)]);
+  } else {
+    rows.push(["Nord Pool price × VAT", "no price for the current slot", "–"]);
+  }
+  rows.push([`Ignitis supply margin${st.supplierMarginIncludesVat ? "" : ` (${num(st.supplierMargin)} + VAT)`}`, "", sign(marginIncl)]);
+  for (const c of parts) rows.push([c.label, "", sign(c.value)]);
+  const total = cur ? cur.total : NaN;
+  $("formula-table").innerHTML =
+    `<table class="formula-table"><tbody>${rows.map(([a, b, c]) => `<tr><td>${a}</td><td class="muted">${b}</td><td>${c}</td></tr>`).join("")}` +
+    `<tr class="total"><td>Final price</td><td></td><td>${fmt(total, 4)} €/kWh</td></tr></tbody></table>`;
+
+  $("formula-note").innerHTML = custom
+    ? "Using custom tariffs saved in this browser."
+    : `Tariff valid from ${st.period.validFrom}${st.period.source ? ` – ${st.period.source.replace(/</g, "&lt;")}` : ""}. All fees incl. VAT. Monthly fixed fees not included.`;
 }
 
 // ---------- price history (archive on the `data` branch) ----------
@@ -317,6 +365,8 @@ function render() {
     const v = today.map((s) => s.total);
     $("today-stats").textContent = `${fmt(Math.min(...v))} / ${fmt(v.reduce((a, b) => a + b, 0) / v.length)} / ${fmt(Math.max(...v))}`;
   }
+
+  renderFormula(cur, todayKey);
 
   // Cheapest upcoming 60-min window (4 consecutive slots).
   const upcoming = i >= 0 ? all.slice(i) : all.filter((s) => s.t >= nowT);
