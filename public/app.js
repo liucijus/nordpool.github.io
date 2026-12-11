@@ -8,6 +8,8 @@ const $ = (id) => document.getElementById(id);
 let periods = [];    // resolved tariff history from config.json
 let custom = null;   // optional browser-only override, applied to all dates
 let data = null;     // prices.json
+let updates = { publishedBy: "14:30", warnAfter: "15:30", workflowUrl: "" };
+const minutesOf = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
 let levels = { cheapBelow: 0.10, expensiveAbove: 0.30 }; // Nord Pool €/kWh thresholds (config.priceLevels)
 const LEVEL_LABEL = { cheap: "Cheap", normal: "Normal", expensive: "Expensive" };
 const LEVEL_ICON = { cheap: "▼", normal: "", expensive: "▲" };
@@ -357,7 +359,10 @@ function renderTomorrowSummary(tomorrow, tomorrowKey) {
   const el = $("tomorrow-summary");
   const complete = tomorrow.length && tomorrow.length >= 90;
   if (!complete) {
-    el.innerHTML = `<span class="muted">Not published yet. Nord Pool publishes tomorrow's prices around 14:00 Vilnius time; this page picks them up automatically.</span>`;
+    const nowMin = (({ hour, minute }) => hour * 60 + minute)(local(Date.now() / 1000));
+    el.innerHTML = nowMin >= minutesOf(updates.warnAfter)
+      ? `<span class="muted">Tomorrow's prices haven't reached this site yet – see the warning at the top.</span>`
+      : `<span class="muted">Not available yet. Nord Pool publishes around 13:45; this site updates at ${updates.publishedBy} Vilnius time and the page refreshes itself.</span>`;
     return;
   }
   const v = tomorrow.map((s) => s.total);
@@ -435,8 +440,15 @@ function render() {
   if (!custom && !tariffFor(periods, todayKey)) warns.push(`No tariff period covers today; using the earliest one (from ${periods[0].validFrom}).`);
   const nextP = periods.find((p) => p.validFrom > todayKey);
   if (!custom && nextP && nextP.validFrom <= tomorrowKey) warns.push(`New tariffs apply from ${nextP.validFrom}.`);
-  const ageH = (Date.now() - Date.parse(data.updated)) / 3.6e6;
-  if (ageH > 26) warns.push(`Price data is ${Math.round(ageH)} hours old – the update job may be failing.`);
+  const runLink = updates.workflowUrl ? ` <a href="${updates.workflowUrl}" target="_blank" rel="noopener">Run the update manually</a>.` : "";
+  const nowL = local(nowT), nowMin = nowL.hour * 60 + nowL.minute;
+  const fetched = `last updated ${new Date(data.updated).toLocaleString("en-GB", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+  if (!cur) {
+    warns.push(`⚠ Prices on this site are out of date: there is no price for the current time (${fetched}).${runLink}`);
+  } else if (nowMin >= minutesOf(updates.warnAfter) && tomorrow.length < 90) {
+    warns.push(`⚠ Tomorrow's prices haven't been updated on this site yet (expected by ${updates.publishedBy}, ${fetched}). ` +
+      `Nord Pool may have published late, or the daily update failed.${runLink}`);
+  }
   $("warn").innerHTML = warns.join("<br>");
   $("warn").hidden = !warns.length;
   $("updated").textContent = `Data fetched ${new Date(data.updated).toLocaleString("en-GB", { timeZone: TZ })}.`;
@@ -503,6 +515,7 @@ async function main() {
     const errs = validateConfig(config);
     if (errs.length) throw new Error("config.json: " + errs.join("; "));
     periods = resolvePeriods(config);
+    if (config.updates) updates = { ...updates, ...config.updates };
     if (config.priceLevels) levels = { cheapBelow: config.priceLevels.cheapBelow, expensiveAbove: config.priceLevels.expensiveAbove };
     document.querySelectorAll(".legend").forEach((el) => (el.innerHTML = legendHtml()));
     loadCustom();

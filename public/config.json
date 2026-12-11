@@ -5,6 +5,12 @@
     "A fee can be a number or an object of components that are summed, so a later period can change just one component.",
     "Ignitis bills quote prices incl. VAT (supplierMarginIncludesVat: true; distribution fees are always incl. VAT)."
   ],
+  "updates": {
+    "_readme": "The site updates once a day at publishedBy (Vilnius time). After warnAfter, the page warns if tomorrow's prices are missing.",
+    "publishedBy": "14:30",
+    "warnAfter": "15:30",
+    "workflowUrl": "https://github.com/liucijus/nordpool.github.io/actions/workflows/deploy.yml"
+  },
   "priceLevels": {
     "_readme": "Colour slots by the raw Nord Pool price (EUR/kWh, excl. VAT and fees): green below cheapBelow, red above expensiveAbove.",
     "cheapBelow": 0.10,

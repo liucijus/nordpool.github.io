@@ -8,8 +8,10 @@ plan), ESO distribution fees and VAT to show the final per-kWh price.
   and needs no key. It sends no CORS headers, so the browser can't call it directly.
   A GitHub Actions job fetches it instead.
 - **Hosting:** GitHub Pages, deployed by `.github/workflows/deploy.yml`. The job runs
-  at 13:50 and every 15 minutes 14:00–15:00 **Vilnius time** (prices appear around 13:45;
-  the schedule uses `timezone: Europe/Vilnius`, so DST is handled), and every 3 hours otherwise. It also runs on every push and can be started by hand.
+  **once a day at 14:30 Vilnius time** (Nord Pool publishes around 13:45; the schedule uses
+  `timezone: Europe/Vilnius`, so DST is handled). There are no retries: if tomorrow's prices
+  are still missing at 15:30 (`updates.warnAfter` in `config.json`), the page shows a warning
+  with a link to run the workflow manually. It also runs on every push and can be started by hand.
 
 ## Setup
 
