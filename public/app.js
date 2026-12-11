@@ -340,6 +340,36 @@ function renderMonthChart(el, days, month) {
   });
 }
 
+// Cheapest 60-min window (4 consecutive 15-min slots) within a list of slots.
+function cheapestHour(slots) {
+  let best = null;
+  for (let k = 0; k + 4 <= slots.length; k++) {
+    const w = slots.slice(k, k + 4);
+    if (w[3].t - w[0].t !== 2700) continue;
+    const a = w.reduce((x, s) => x + s.total, 0) / 4;
+    if (!best || a < best.avg) best = { avg: a, from: w[0], to: w[3] };
+  }
+  return best;
+}
+const windowLabel = (b) => `${b.from.l.hhmm}–${local(b.to.t + 900).hhmm}`;
+
+function renderTomorrowSummary(tomorrow, tomorrowKey) {
+  const el = $("tomorrow-summary");
+  const complete = tomorrow.length && tomorrow.length >= 90;
+  if (!complete) {
+    el.innerHTML = `<span class="muted">Not published yet. Nord Pool publishes tomorrow's prices around 14:00 Vilnius time; this page picks them up automatically.</span>`;
+    return;
+  }
+  const v = tomorrow.map((s) => s.total);
+  const best = cheapestHour(tomorrow);
+  const n = (lvl) => tomorrow.filter((s) => s.level === lvl).length;
+  const hours = (k) => (k ? `${+(k / 4).toFixed(2)} h (${k} slot${k === 1 ? "" : "s"})` : "none");
+  el.innerHTML =
+    `<span><span class="muted">Min / avg / max</span> <b>${fmt(Math.min(...v))} / ${fmt(avg(v))} / ${fmt(Math.max(...v))}</b> €/kWh</span>` +
+    (best ? `<span><span class="muted">Cheapest hour</span> <b>${windowLabel(best)}</b> (${fmt(best.avg)})</span>` : "") +
+    `<span><span class="muted">${LEVEL_ICON.cheap} Cheap</span> ${hours(n("cheap"))} · <span class="muted">${LEVEL_ICON.expensive} Expensive</span> ${hours(n("expensive"))}</span>`;
+}
+
 // ---------- page ----------
 function render() {
   const all = computeSlots(data.prices);
@@ -359,6 +389,7 @@ function render() {
   $("title-tomorrow").textContent = `Tomorrow, ${dayLabel(tomorrowKey)} – final price per 15 min (€/kWh)`;
   renderChart($("chart-today"), today, nowT, domain);
   renderChart($("chart-tomorrow"), tomorrow, nowT, domain);
+  renderTomorrowSummary(tomorrow, tomorrowKey);
 
   const i = all.findIndex((s) => nowT >= s.t && nowT < s.t + 900);
   const cur = all[i], next = all[i + 1];
@@ -384,15 +415,9 @@ function render() {
 
   // Cheapest upcoming 60-min window (4 consecutive slots).
   const upcoming = i >= 0 ? all.slice(i) : all.filter((s) => s.t >= nowT);
-  let best = null;
-  for (let k = 0; k + 4 <= upcoming.length; k++) {
-    const w = upcoming.slice(k, k + 4);
-    if (w[3].t - w[0].t !== 2700) continue;
-    const avg = w.reduce((a, s) => a + s.total, 0) / 4;
-    if (!best || avg < best.avg) best = { avg, from: w[0], to: w[3] };
-  }
+  const best = cheapestHour(upcoming);
   $("cheapest").innerHTML = best
-    ? `${fmt(best.avg)} <span class="unit">avg, ${best.from.l.dateKey === todayKey ? "today" : "tomorrow"} ${best.from.l.hhmm}–${local(best.to.t + 900).hhmm}</span>`
+    ? `${fmt(best.avg)} <span class="unit">avg, ${best.from.l.dateKey === todayKey ? "today" : "tomorrow"} ${windowLabel(best)}</span>`
     : "–";
 
   // Table
@@ -497,3 +522,8 @@ async function main() {
   setInterval(() => loadData().then(render).catch(() => {}), 15 * 60_000); // pick up new prices
 }
 main();
+
+// PWA: offline support + installability.
+if ("serviceWorker" in navigator) {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((e) => console.warn("SW registration failed", e)));
+}

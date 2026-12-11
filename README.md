@@ -81,6 +81,13 @@ day of Nord Pool LT prices into a permanent archive:
 - The page's **History** section shows daily averages per month and the 15-minute
   chart of any day. Link to a specific day with `?day=YYYY-MM-DD`.
 
+## Install as an app (PWA)
+
+The site is an installable PWA. On Android/Chrome use **Install app** (or menu → *Add to Home
+screen*). On iPhone use Safari → Share → *Add to Home Screen*. A service worker (`public/sw.js`)
+always tries the network first and falls back to the last loaded prices when offline.
+After changing the list of core files, bump `CACHE` in `sw.js`.
+
 ## Local development
 
 ```sh

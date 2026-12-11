@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Electricity price – Lithuania (Nord Pool, 15 min)</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#257de0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Elektra LT">
+  <meta name="description" content="Lithuanian Nord Pool electricity price per 15 minutes, with Ignitis margin, ESO fees and VAT.">
 </head>
 <body>
 <main class="viz-root">
@@ -50,6 +58,7 @@
 
   <section class="chart-block">
     <h2 id="title-tomorrow">Tomorrow – final price per 15 min (€/kWh)</h2>
+    <p class="day-summary" id="tomorrow-summary"></p>
     <div class="chart" id="chart-tomorrow"></div>
   </section>
 
