@@ -1,26 +1,34 @@
 {
-  "_readme": "Default tariff settings. Visitors can override them in the page's Settings panel (saved in their browser). All prices in EUR/kWh. Values taken from an Ignitis bill (one-zone plan, 2026 tariffs). ESO tariffs usually change on 1 January.",
-  "vat": 0.21,
-  "supplierMargin": 0.02488,
-  "supplierMarginIncludesVat": true,
-  "billing": "15min",
-  "distribution": {
-    "_readme": "From the Ignitis bill, valid from 2026-01-01, incl. VAT. oneZone = persiuntimas 0.11132 + VIAP -0.0005324 + SPPD 0.0002693.",
-    "mode": "one-zone",
-    "oneZone": 0.1110569,
-    "day": 0,
-    "night": 0
-  },
+  "_readme": [
+    "Tariff history, prices in EUR/kWh. Each period starts on validFrom (Vilnius date) and only needs the fields that CHANGED;",
+    "everything else carries over from the previous period. Don't edit or delete past periods - add a new one instead.",
+    "A fee can be a number or an object of components that are summed, so a later period can change just one component.",
+    "Ignitis bills quote prices incl. VAT (supplierMarginIncludesVat: true; distribution fees are always incl. VAT)."
+  ],
   "twoZoneSchedule": {
-    "_readme": "Hours (Vilnius local time) when the DAY rate applies on weekdays. Weekends are night rate all day.",
-    "winter": {
-      "dayStart": 7,
-      "dayEnd": 23
-    },
-    "summer": {
-      "dayStart": 8,
-      "dayEnd": 24
-    },
+    "_readme": "Hours (Vilnius local time) when the DAY rate applies on weekdays; weekends are night rate. A period can override this too.",
+    "winter": { "dayStart": 7, "dayEnd": 23 },
+    "summer": { "dayStart": 8, "dayEnd": 24 },
     "weekendsAreNight": true
-  }
+  },
+  "tariffs": [
+    {
+      "validFrom": "2026-01-01",
+      "source": "Ignitis bill: supply price 0.02488; ESO 2026 one-zone transmission 0.11132, VIAP -0.0005324, SPPD 0.0002693 (all incl. VAT)",
+      "vat": 0.21,
+      "billing": "15min",
+      "supplierMargin": 0.02488,
+      "supplierMarginIncludesVat": true,
+      "distribution": {
+        "mode": "one-zone",
+        "oneZone": {
+          "transmission": 0.11132,
+          "viap": -0.0005324,
+          "sppd": 0.0002693
+        },
+        "day": 0,
+        "night": 0
+      }
+    }
+  ]
 }

@@ -96,3 +96,5 @@ a { color: inherit; }
 .settings button[type=button] { background: transparent; color: inherit; }
 .settings .hint { grid-column: 1 / -1; margin: 0; font-size: 0.85rem; }
 [hidden] { display: none !important; }
+.panel td.src { text-align: left; white-space: normal; max-width: 420px; color: var(--text-secondary); font-size: 0.8rem; }
+.panel .hint { margin: 8px 0 0; }

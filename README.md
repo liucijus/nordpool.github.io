@@ -16,19 +16,50 @@ plan), ESO distribution fees and VAT to show the final per-kWh price.
 1. Create a GitHub repo and push this folder to `main`.
 2. Go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
 3. Under **Actions**, run "Update prices & deploy site" once, or just push.
-4. Edit `public/config.json` with your tariffs. This sets the defaults for everyone;
-   each visitor can also override them in the page's Settings panel.
+4. Keep `public/config.json` up to date (see below).
 
-| Setting | Meaning |
+## Tariff history (`public/config.json`)
+
+Tariffs are a list of **periods**. Each 15-minute slot is priced with the period
+in force on its Vilnius date, so past days keep their old prices when tariffs change.
+
+- Each period has `validFrom` (`YYYY-MM-DD`) and only the fields that **changed**.
+  Everything else carries over from the previous period.
+- Don't edit or delete past periods. Add a new one, even ahead of time.
+  Upcoming periods are marked "upcoming" on the page and take effect automatically.
+- A fee can be a number or an object of components that are summed, so one
+  component can change without repeating the others.
+- `source` is free text recording where the numbers came from.
+
+Example: ESO's 2027 transmission price changes, and later the Ignitis margin changes:
+
+```json
+"tariffs": [
+  { "validFrom": "2026-01-01", "source": "...", "vat": 0.21, "billing": "15min",
+    "supplierMargin": 0.02488, "supplierMarginIncludesVat": true,
+    "distribution": { "mode": "one-zone",
+      "oneZone": { "transmission": 0.11132, "viap": -0.0005324, "sppd": 0.0002693 } } },
+  { "validFrom": "2027-01-01", "source": "ESO 2027 tariffs",
+    "distribution": { "oneZone": { "transmission": 0.1180 } } },
+  { "validFrom": "2027-04-01", "source": "Ignitis notice", "supplierMargin": 0.0270 }
+]
+```
+
+| Field | Meaning |
 |---|---|
-| `supplierMargin` | Ignitis margin, €/kWh. Excludes VAT unless `supplierMarginIncludesVat` is true |
+| `supplierMargin` | Ignitis supply price, €/kWh. Excludes VAT unless `supplierMarginIncludesVat` is true |
 | `distribution.mode` | `one-zone` or `two-zone` |
-| `distribution.oneZone` / `day` / `night` | ESO fees, €/kWh **incl. VAT** |
-| `billing` | `15min`, or `hourly` if your plan bills on the hourly average |
-| `twoZoneSchedule` | Hours when the day rate applies (winter 7–23, summer 8–24, weekends at night rate) |
+| `distribution.oneZone` / `day` / `night` | ESO fees, €/kWh **incl. VAT** (a number or components) |
+| `vat` | VAT rate, e.g. `0.21` |
+| `billing` | `15min`, or `hourly` if the plan bills on the hourly average |
+| `twoZoneSchedule` | Hours when the day rate applies (top level, can be overridden per period) |
 
-Formula: `(NordPool €/MWh ÷ 1000 + margin) × (1 + VAT) + distribution fee`.
-Fixed monthly fees are not included.
+Run `node scripts/check-config.mjs` to validate the file and see the resolved
+periods. CI runs the same check and won't deploy a broken config.
+
+Formula: `NordPool €/MWh ÷ 1000 × (1 + VAT) + margin (incl. VAT) + distribution fees (incl. VAT)`.
+Fixed monthly fees are not included. The page's "Custom tariffs" panel is a
+browser-only override that applies to all dates. It's for trying other plans.
 
 ## Local development
 

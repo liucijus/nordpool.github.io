@@ -50,8 +50,14 @@
     <div id="table"></div>
   </details>
 
+  <details class="panel">
+    <summary>Tariff history</summary>
+    <p class="hint">Each 15-min slot is priced with the tariff in force on its date. Edit <code>config.json</code> to add new periods.</p>
+    <div id="tariff-history"></div>
+  </details>
+
   <details class="panel" id="settings">
-    <summary>Settings (your plan)</summary>
+    <summary>Custom tariffs (this browser only)</summary>
     <form id="settings-form" class="settings">
       <label>Supplier margin, €/kWh
         <input type="number" step="0.00001" name="supplierMargin">
@@ -85,7 +91,7 @@
         <button type="submit">Save</button>
         <button type="button" id="reset">Reset to defaults</button>
       </div>
-      <p class="hint">Saved in this browser only. Fixed monthly fees aren't included.</p>
+      <p class="hint">Saved in this browser only and applied to <b>all dates</b>, overriding the tariff history. Reset to go back. Fixed monthly fees aren't included.</p>
     </form>
   </details>
 

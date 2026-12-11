@@ -27,6 +27,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate tariff config
+        run: node scripts/check-config.mjs
       - name: Fetch Nord Pool prices (LT)
         run: node scripts/fetch-prices.mjs
       - uses: actions/configure-pages@v5

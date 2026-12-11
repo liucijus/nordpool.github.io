@@ -1,10 +1,12 @@
 // Lithuanian Nord Pool price viewer — computes final price per 15-min slot.
+import { resolvePeriods, tariffFor, toSettings, validateConfig } from "./tariffs.js";
+
 const TZ = "Europe/Vilnius";
-const STORAGE_KEY = "np-lt-settings-v1";
+const STORAGE_KEY = "np-lt-custom-v2";
 const $ = (id) => document.getElementById(id);
 
-let config = null;   // defaults from config.json
-let settings = null; // effective settings (config + localStorage overrides)
+let periods = [];    // resolved tariff history from config.json
+let custom = null;   // optional browser-only override, applied to all dates
 let data = null;     // prices.json
 
 // ---------- time helpers (Vilnius local) ----------
@@ -32,61 +34,49 @@ const dayLabel = (key) =>
   new Date(key + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 // ---------- settings ----------
-function defaultsFromConfig(c) {
-  return {
-    vat: c.vat,
-    supplierMargin: c.supplierMargin,
-    supplierMarginIncludesVat: !!c.supplierMarginIncludesVat,
-    billing: c.billing || "15min",
-    distMode: c.distribution.mode,
-    oneZone: c.distribution.oneZone,
-    day: c.distribution.day,
-    night: c.distribution.night,
-  };
+function loadCustom() {
+  try { custom = JSON.parse(localStorage.getItem(STORAGE_KEY)) || null; } catch { custom = null; }
 }
-function loadSettings() {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch {}
-  settings = { ...defaultsFromConfig(config), ...saved };
+// Tariff for a Vilnius date: the custom override if set, else the period in force.
+function settingsFor(dateKey) {
+  const period = tariffFor(periods, dateKey) || periods[0];
+  const base = toSettings(period);
+  return custom ? { ...custom, twoZoneSchedule: base.twoZoneSchedule, period } : { ...base, period };
 }
 
 // ---------- pricing ----------
-function isNight(l) {
-  const s = config.twoZoneSchedule;
+function isNight(l, s) {
   if (s.weekendsAreNight && l.weekend) return true;
   const { dayStart, dayEnd } = l.summer ? s.summer : s.winter;
   return !(l.hour >= dayStart && l.hour < dayEnd);
 }
 
 function computeSlots() {
-  const vat = +settings.vat || 0;
-  const m = +settings.supplierMargin || 0;
-  const marginExVat = settings.supplierMarginIncludesVat ? m / (1 + vat) : m;
-
-  // Optional hourly averaging (UTC hours align with Vilnius hours).
+  // Hourly averages, for periods billed per hour (UTC hours align with Vilnius hours).
   const hourAvg = new Map();
-  if (settings.billing === "hourly") {
-    for (const { t, p } of data.prices) {
-      const h = t - (t % 3600);
-      const a = hourAvg.get(h) || [0, 0];
-      a[0] += p; a[1]++; hourAvg.set(h, a);
-    }
+  for (const { t, p } of data.prices) {
+    const h = t - (t % 3600);
+    const a = hourAvg.get(h) || [0, 0];
+    a[0] += p; a[1]++; hourAvg.set(h, a);
   }
 
   return data.prices.map(({ t, p }) => {
     const l = local(t);
-    const spotMwh = settings.billing === "hourly" ? (([s, n]) => s / n)(hourAvg.get(t - (t % 3600))) : p;
-    const spot = spotMwh / 1000;
-    const energy = (spot + marginExVat) * (1 + vat);
+    const st = settingsFor(l.dateKey);
+    const vat = +st.vat || 0;
+    const m = +st.supplierMargin || 0;
+    const marginExVat = st.supplierMarginIncludesVat ? m / (1 + vat) : m;
+    const spotMwh = st.billing === "hourly" ? (([sum, n]) => sum / n)(hourAvg.get(t - (t % 3600))) : p;
+    const energy = (spotMwh / 1000 + marginExVat) * (1 + vat);
     let dist, zone;
-    if (settings.distMode === "two-zone") {
-      zone = isNight(l) ? "night" : "day";
-      dist = +settings[zone] || 0;
+    if (st.distMode === "two-zone") {
+      zone = isNight(l, st.twoZoneSchedule) ? "night" : "day";
+      dist = +st[zone] || 0;
     } else {
       zone = "one-zone";
-      dist = +settings.oneZone || 0;
+      dist = +st.oneZone || 0;
     }
-    return { t, l, spotMwh, rawMwh: p, energy, dist, zone, total: energy + dist };
+    return { t, l, spotMwh, rawMwh: p, energy, dist, zone, total: energy + dist, tariffFrom: st.period.validFrom };
   });
 }
 
@@ -173,7 +163,7 @@ function renderChart(el, slots, nowT, yDomain) {
       tooltip.innerHTML =
         `<b>${slotRange(s)}</b><br>Final: <b>${fmt(s.total)} €/kWh</b><br>` +
         `Nord Pool: ${fmt(s.rawMwh, 2)} €/MWh<br>` +
-        `Energy+margin+VAT: ${fmt(s.energy)}<br>Distribution (${s.zone}): ${fmt(s.dist)}`;
+        `Energy+margin+VAT: ${fmt(s.energy)}<br>Distribution (${s.zone}): ${fmt(s.dist)}<br><span style="opacity:.7">Tariff from ${s.tariffFrom}</span>`;
       tooltip.hidden = false;
       const tw = tooltip.offsetWidth, th = tooltip.offsetHeight;
       let left = e.clientX + 14, top = e.clientY - th - 10;
@@ -246,9 +236,14 @@ function render() {
 
   // Warnings
   const warns = [];
-  const noFees = !(+settings.supplierMargin) &&
-    (settings.distMode === "two-zone" ? !(+settings.day) && !(+settings.night) : !(+settings.oneZone));
-  if (noFees) warns.push("Your supplier margin and distribution fees aren't set yet, so prices show Nord Pool + VAT only. Open <b>Settings</b> below to enter them.");
+  const curT = settingsFor(todayKey);
+  const noFees = !(+curT.supplierMargin) &&
+    (curT.distMode === "two-zone" ? !(+curT.day) && !(+curT.night) : !(+curT.oneZone));
+  if (custom) warns.push("Using custom tariffs saved in this browser for <b>all dates</b>. Use <b>Reset</b> in Settings to go back to the tariff history.");
+  else if (noFees) warns.push("Supplier margin and distribution fees aren't set, so prices show Nord Pool + VAT only.");
+  if (!custom && !tariffFor(periods, todayKey)) warns.push(`No tariff period covers today; using the earliest one (from ${periods[0].validFrom}).`);
+  const nextP = periods.find((p) => p.validFrom > todayKey);
+  if (!custom && nextP && nextP.validFrom <= tomorrowKey) warns.push(`New tariffs apply from ${nextP.validFrom}.`);
   const ageH = (Date.now() - Date.parse(data.updated)) / 3.6e6;
   if (ageH > 26) warns.push(`Price data is ${Math.round(ageH)} hours old – the update job may be failing.`);
   $("warn").innerHTML = warns.join("<br>");
@@ -258,12 +253,24 @@ function render() {
 
 function fillForm() {
   const f = $("settings-form");
-  for (const [k, v] of Object.entries(settings)) {
+  const vals = custom || toSettings(tariffFor(periods, local(Date.now() / 1000).dateKey) || periods[0]);
+  for (const [k, v] of Object.entries(vals)) {
     const el = f.elements[k];
     if (!el) continue;
-    if (el.type === "checkbox") el.checked = !!v; else el.value = v;
+    if (el.type === "checkbox") el.checked = !!v; else el.value = +v === v ? +v.toFixed(7) : v;
   }
   syncModeFields();
+}
+function renderHistory() {
+  const todayKey = local(Date.now() / 1000).dateKey;
+  const active = tariffFor(periods, todayKey);
+  const rows = periods.map((p) => {
+    const s = toSettings(p);
+    const dist = s.distMode === "one-zone" ? `one-zone ${fmt(s.oneZone, 5)}` : `day ${fmt(s.day, 5)} / night ${fmt(s.night, 5)}`;
+    const state = p === active ? " (current)" : p.validFrom > todayKey ? " (upcoming)" : "";
+    return `<tr><td>${p.validFrom}${state}</td><td>${fmt(s.supplierMargin, 5)}${s.supplierMarginIncludesVat ? "" : " + VAT"}</td><td>${dist}</td><td>${Math.round(s.vat * 100)}%</td><td>${s.billing}</td><td class="src">${p.source.replace(/</g, "&lt;")}</td></tr>`;
+  }).reverse().join("");
+  $("tariff-history").innerHTML = `<div class="table-wrap"><table><thead><tr><th>Valid from</th><th>Margin €/kWh</th><th>Distribution €/kWh</th><th>VAT</th><th>Billing</th><th>Source</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function syncModeFields() {
   const mode = $("settings-form").elements.distMode.value;
@@ -285,11 +292,11 @@ function wireSettings() {
       night: +f.elements.night.value,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-    loadSettings(); render();
+    loadCustom(); render();
   });
   $("reset").addEventListener("click", () => {
     localStorage.removeItem(STORAGE_KEY);
-    loadSettings(); fillForm(); render();
+    loadCustom(); fillForm(); render();
   });
 }
 
@@ -301,8 +308,11 @@ async function loadData() {
 
 async function main() {
   try {
-    config = await (await fetch(`config.json?v=${Date.now()}`)).json();
-    loadSettings();
+    const config = await (await fetch(`config.json?v=${Date.now()}`)).json();
+    const errs = validateConfig(config);
+    if (errs.length) throw new Error("config.json: " + errs.join("; "));
+    periods = resolvePeriods(config);
+    loadCustom();
     await loadData();
   } catch (err) {
     $("warn").textContent = `Could not load data: ${err.message}`;
@@ -310,6 +320,7 @@ async function main() {
     return;
   }
   fillForm();
+  renderHistory();
   wireSettings();
   render();
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
