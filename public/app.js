@@ -375,10 +375,42 @@ function renderTomorrowSummary(tomorrow, tomorrowKey) {
     const nowMin = (({ hour, minute }) => hour * 60 + minute)(local(Date.now() / 1000));
     el.innerHTML = nowMin >= minutesOf(updates.warnAfter)
       ? `<span class="muted">Tomorrow's prices haven't reached this site yet – see the warning at the top.</span>`
-      : `<span class="muted">Not available yet. Nord Pool publishes around 13:45; this site updates at ${updates.publishedBy} Vilnius time and the page refreshes itself.</span>`;
+      : `<span class="muted">Not available yet. Nord Pool publishes around 13:45; expected here by ${updates.publishedBy} (the page refreshes itself).</span>`;
     return;
   }
   renderDaySummary(el, tomorrow);
+}
+
+// Next run of consecutive "cheap" slots (or the one in progress).
+const duration = (sec) => {
+  const m = Math.round(sec / 60), h = Math.floor(m / 60), r = m % 60;
+  return h ? (r ? `${h} h ${r} min` : `${h} h`) : `${r} min`;
+};
+function renderNextCheap(all, i, nowT, todayKey) {
+  const from = i >= 0 ? i : all.findIndex((s) => s.t >= nowT);
+  let a = from < 0 ? -1 : all.findIndex((s, k) => k >= from && s.level === "cheap");
+  const lastKnown = all.length ? local(all.at(-1).t + 900) : null;
+  if (a < 0) {
+    $("next-cheap-label").textContent = "Next cheap period";
+    $("next-cheap").innerHTML = `<span class="muted">None in the published prices${lastKnown ? ` (until ${lastKnown.dateKey === todayKey ? "" : "tomorrow "}${lastKnown.hhmm})` : ""}</span>`;
+    return;
+  }
+  let b = a;
+  while (b + 1 < all.length && all[b + 1].level === "cheap" && all[b + 1].t === all[b].t + 900) b++;
+  const run = all.slice(a, b + 1);
+  const end = all[b].t + 900;
+  const openEnded = b === all.length - 1; // may continue beyond published prices
+  const day = (s) => (s.l.dateKey === todayKey ? "" : s.l.dateKey === addDays(todayKey, 1) ? "tomorrow " : `${s.l.dateKey} `);
+  const endL = local(end);
+  const avgTotal = avg(run.map((s) => s.total));
+  const lasts = `${openEnded ? "at least " : ""}${duration(end - run[0].t)}`;
+  if (i >= 0 && a === i) {
+    $("next-cheap-label").textContent = "Cheap now";
+    $("next-cheap").innerHTML = `until <b>${endL.dateKey === todayKey ? "" : "tomorrow "}${endL.hhmm}</b> · ${openEnded ? "at least " : ""}${duration(end - nowT)} left <span class="muted">· avg ${fmt(avgTotal, 3)}</span>`;
+  } else {
+    $("next-cheap-label").textContent = "Next cheap period";
+    $("next-cheap").innerHTML = `<b>${day(run[0])}${run[0].l.hhmm}</b> · lasts <b>${lasts}</b> <span class="muted">· avg ${fmt(avgTotal, 3)} · in ${duration(run[0].t - nowT)}</span>`;
+  }
 }
 
 // ---------- page ----------
@@ -406,33 +438,16 @@ function render() {
   renderDaySummary($("today-summary"), today);
 
   const i = all.findIndex((s) => nowT >= s.t && nowT < s.t + 900);
-  const cur = all[i], next = all[i + 1];
+  const cur = all[i];
   if (cur) {
     $("now-slot").innerHTML = `${slotRange(cur)} ${badge(cur.level)}`;
     $("now-price").textContent = fmt(cur.total);
-    $("now-breakdown").textContent =
-      `Nord Pool ${fmt(cur.rawMwh, 2)} €/MWh → energy incl. margin & VAT ${fmt(cur.energy)} + distribution (${cur.zone}) ${fmt(cur.dist)}`;
   } else {
+    $("now-slot").textContent = "";
     $("now-price").textContent = "–";
-    $("now-breakdown").textContent = "No price for the current slot in the data.";
   }
-  if (next) {
-    $("next-slot").innerHTML = `${slotRange(next)} ${badge(next.level)}`;
-    $("next-price").textContent = fmt(next.total);
-  }
-  if (today.length) {
-    const v = today.map((s) => s.total);
-    $("today-stats").textContent = `${fmt(Math.min(...v))} / ${fmt(v.reduce((a, b) => a + b, 0) / v.length)} / ${fmt(Math.max(...v))}`;
-  }
-
+  renderNextCheap(all, i, nowT, todayKey);
   renderFormula(cur, todayKey);
-
-  // Cheapest upcoming 60-min window (4 consecutive slots).
-  const upcoming = i >= 0 ? all.slice(i) : all.filter((s) => s.t >= nowT);
-  const best = cheapestHour(upcoming);
-  $("cheapest").innerHTML = best
-    ? `${fmt(best.avg)} <span class="unit">avg, ${best.from.l.dateKey === todayKey ? "today" : "tomorrow"} ${windowLabel(best)}</span>`
-    : "–";
 
   // Table
   const rows = [...today, ...tomorrow].map((s) =>

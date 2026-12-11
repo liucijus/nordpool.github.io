@@ -23,23 +23,14 @@
 
   <div id="warn" class="warn" hidden></div>
 
-  <section class="hero" aria-live="polite">
-    <div class="tile big">
+  <section class="now-strip" aria-live="polite">
+    <div class="now-main">
       <div class="label">Now <span id="now-slot"></span></div>
       <div class="value"><span id="now-price">–</span> <span class="unit">€/kWh</span></div>
-      <div class="breakdown" id="now-breakdown"></div>
     </div>
-    <div class="tile next">
-      <div class="label">Next slot <span id="next-slot"></span></div>
-      <div class="value sm"><span id="next-price">–</span> <span class="unit">€/kWh</span></div>
-    </div>
-    <div class="tile desk-only">
-      <div class="label">Today min / avg / max</div>
-      <div class="value sm" id="today-stats">–</div>
-    </div>
-    <div class="tile cheap-tile">
-      <div class="label">Cheapest<span class="long"> upcoming</span> hour</div>
-      <div class="value sm" id="cheapest">–</div>
+    <div class="next-cheap">
+      <div class="label" id="next-cheap-label">Next cheap period</div>
+      <div id="next-cheap">–</div>
     </div>
   </section>
 
