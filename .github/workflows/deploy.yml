@@ -5,10 +5,13 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Once a day at 14:30 Vilnius time (GitHub applies DST). Nord Pool publishes
-    # day-ahead prices ~13:45. No retries: the page warns if tomorrow's prices
-    # are still missing at 15:30, and you can run this workflow manually.
-    - cron: "30 14 * * *"
+    # Vilnius local time (GitHub applies DST). Nord Pool publishes day-ahead
+    # prices ~13:45: check at 13:50, then every 15 min until 14:30. No other
+    # retries: the page warns if tomorrow's prices are still missing at 15:30,
+    # and you can run this workflow manually.
+    - cron: "50 13 * * *"
+      timezone: "Europe/Vilnius"
+    - cron: "0,15,30 14 * * *"
       timezone: "Europe/Vilnius"
 
 permissions:
