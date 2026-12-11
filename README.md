@@ -8,8 +8,8 @@ plan), ESO distribution fees and VAT to show the final per-kWh price.
   and needs no key. It sends no CORS headers, so the browser can't call it directly.
   A GitHub Actions job fetches it instead.
 - **Hosting:** GitHub Pages, deployed by `.github/workflows/deploy.yml`. The job runs
-  every 15 minutes from 11:00 to 12:45 UTC (13:00–14:45 Vilnius in winter, 14:00–15:45
-  in summer; prices appear around 13:45 Vilnius), and every 3 hours otherwise. It also runs on every push and can be started by hand.
+  at 13:50 and every 15 minutes 14:00–15:00 **Vilnius time** (prices appear around 13:45;
+  the schedule uses `timezone: Europe/Vilnius`, so DST is handled), and every 3 hours otherwise. It also runs on every push and can be started by hand.
 
 ## Setup
 

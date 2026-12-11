@@ -5,12 +5,18 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Nord Pool publishes day-ahead prices ~12:45 CET/CEST = ~13:45 Vilnius time,
-    # i.e. ~11:45 UTC in winter and ~10:45 UTC in summer. GitHub cron is UTC-only,
-    # so poll every 15 min 11:00-12:45 UTC (winter 13:00-14:45, summer 14:00-15:45
-    # Vilnius), plus every 3 hours as a fallback. GitHub may delay scheduled runs.
-    - cron: "*/15 11-12 * * *"
+    # Times are Vilnius local time (GitHub applies DST automatically).
+    # Nord Pool publishes day-ahead prices ~13:45 Vilnius, so check right after,
+    # then every 15 min until 15:00 in case it's late or GitHub delays the run.
+    - cron: "50 13 * * *"
+      timezone: "Europe/Vilnius"
+    - cron: "*/15 14 * * *"
+      timezone: "Europe/Vilnius"
+    - cron: "0 15 * * *"
+      timezone: "Europe/Vilnius"
+    # Fallback every 3 hours.
     - cron: "7 */3 * * *"
+      timezone: "Europe/Vilnius"
 
 permissions:
   contents: write   # to commit daily price snapshots to the `data` branch
