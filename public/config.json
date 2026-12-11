@@ -1,0 +1,19 @@
+{
+  "_readme": "Default tariff settings. Visitors can override them in the page's Settings panel (saved in their browser). All prices in EUR/kWh. VERIFY these against your own Ignitis contract and current ESO tariffs - the defaults are placeholders.",
+  "vat": 0.21,
+  "supplierMargin": 0,
+  "supplierMarginIncludesVat": false,
+  "billing": "15min",
+  "distribution": {
+    "mode": "two-zone",
+    "oneZone": 0,
+    "day": 0,
+    "night": 0
+  },
+  "twoZoneSchedule": {
+    "_readme": "Hours (Vilnius local time) when the DAY rate applies on weekdays. Weekends are night rate all day.",
+    "winter": { "dayStart": 7, "dayEnd": 23 },
+    "summer": { "dayStart": 8, "dayEnd": 24 },
+    "weekendsAreNight": true
+  }
+}

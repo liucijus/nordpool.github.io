@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Electricity price – Lithuania (Nord Pool, 15 min)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="viz-root">
+  <header class="top">
+    <h1>Electricity price · Lithuania</h1>
+    <p class="sub">Nord Pool day-ahead (LT), 15-minute slots, with supplier margin, distribution fee and VAT applied.</p>
+  </header>
+
+  <div id="warn" class="warn" hidden></div>
+
+  <section class="hero" aria-live="polite">
+    <div class="tile big">
+      <div class="label">Now <span id="now-slot"></span></div>
+      <div class="value"><span id="now-price">–</span> <span class="unit">€/kWh</span></div>
+      <div class="breakdown" id="now-breakdown"></div>
+    </div>
+    <div class="tile">
+      <div class="label">Next slot <span id="next-slot"></span></div>
+      <div class="value sm"><span id="next-price">–</span> <span class="unit">€/kWh</span></div>
+    </div>
+    <div class="tile">
+      <div class="label">Today min / avg / max</div>
+      <div class="value sm" id="today-stats">–</div>
+    </div>
+    <div class="tile">
+      <div class="label">Cheapest upcoming hour</div>
+      <div class="value sm" id="cheapest">–</div>
+    </div>
+  </section>
+
+  <section class="chart-block">
+    <h2 id="title-today">Today – final price per 15 min (€/kWh)</h2>
+    <div class="chart" id="chart-today"></div>
+  </section>
+
+  <section class="chart-block">
+    <h2 id="title-tomorrow">Tomorrow – final price per 15 min (€/kWh)</h2>
+    <div class="chart" id="chart-tomorrow"></div>
+  </section>
+
+  <details class="panel">
+    <summary>Table view</summary>
+    <div id="table"></div>
+  </details>
+
+  <details class="panel" id="settings">
+    <summary>Settings (your plan)</summary>
+    <form id="settings-form" class="settings">
+      <label>Supplier margin, €/kWh
+        <input type="number" step="0.00001" name="supplierMargin">
+      </label>
+      <label class="check"><input type="checkbox" name="supplierMarginIncludesVat"> Margin already includes VAT</label>
+      <label>VAT
+        <input type="number" step="0.01" name="vat">
+      </label>
+      <label>Billing resolution
+        <select name="billing">
+          <option value="15min">15 minutes</option>
+          <option value="hourly">Hourly (average of 4 slots)</option>
+        </select>
+      </label>
+      <label>Distribution (ESO) plan
+        <select name="distMode">
+          <option value="one-zone">One-zone</option>
+          <option value="two-zone">Two-zone (day / night)</option>
+        </select>
+      </label>
+      <label data-mode="one-zone">One-zone fee, €/kWh incl. VAT
+        <input type="number" step="0.00001" name="oneZone">
+      </label>
+      <label data-mode="two-zone">Day fee, €/kWh incl. VAT
+        <input type="number" step="0.00001" name="day">
+      </label>
+      <label data-mode="two-zone">Night/weekend fee, €/kWh incl. VAT
+        <input type="number" step="0.00001" name="night">
+      </label>
+      <div class="buttons">
+        <button type="submit">Save</button>
+        <button type="button" id="reset">Reset to defaults</button>
+      </div>
+      <p class="hint">Saved in this browser only. Fixed monthly fees aren't included.</p>
+    </form>
+  </details>
+
+  <footer>
+    <p>Formula: (Nord Pool price ÷ 1000 + margin) × (1 + VAT) + distribution fee. Data: Nord Pool via the <a href="https://dashboard.elering.ee">Elering</a> API. <span id="updated"></span></p>
+    <p>Times are Vilnius local time. Not affiliated with Ignitis, ESO or Nord Pool – check your bill.</p>
+  </footer>
+</main>
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<script src="app.js" type="module"></script>
+</body>
+</html>
