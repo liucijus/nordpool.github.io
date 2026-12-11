@@ -98,3 +98,13 @@ a { color: inherit; }
 [hidden] { display: none !important; }
 .panel td.src { text-align: left; white-space: normal; max-width: 420px; color: var(--text-secondary); font-size: 0.8rem; }
 .panel .hint { margin: 8px 0 0; }
+.hist-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.hist-head h2 { margin: 0; }
+.hist-nav { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.hist-nav span { min-width: 9em; text-align: center; font-weight: 600; }
+.hist-nav button, .hist-nav input { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; }
+.hist-nav button:disabled { opacity: .35; cursor: default; }
+.chart-block .hint { color: var(--text-secondary); font-size: 0.85rem; margin: 6px 0 10px; }
+.sub-h { font-size: 0.9rem; font-weight: 600; margin: 14px 0 6px; color: var(--text-secondary); }
+.chart .bar.sel { fill: var(--now); }
+.chart .hit.pick { cursor: pointer; }

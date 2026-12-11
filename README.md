@@ -61,10 +61,27 @@ Formula: `NordPool €/MWh ÷ 1000 × (1 + VAT) + margin (incl. VAT) + distribut
 Fixed monthly fees are not included. The page's "Custom tariffs" panel is a
 browser-only override that applies to all dates. It's for trying other plans.
 
+## Price history (`data` branch)
+
+Each workflow run calls `scripts/snapshot.mjs`, which saves every **complete** Vilnius
+day of Nord Pool LT prices into a permanent archive:
+
+- It's stored on a separate **`data` branch** (`history/YYYY-MM.json`, about 80 KB per month,
+  plus `history/index.json`), so bot commits never touch `main`. The branch is created
+  automatically on the first run.
+- The first run backfills everything since the first tariff's `validFrom`
+  (override with the `HISTORY_FROM` env var). Later runs add only new days. Stored days
+  are never rewritten, and a run with nothing new makes no commit.
+- Only raw prices are archived. The page applies the tariff that was valid on each
+  date, so fixing or adding a tariff period recalculates history correctly.
+- The page's **History** section shows daily averages per month and the 15-minute
+  chart of any day. Link to a specific day with `?day=YYYY-MM-DD`.
+
 ## Local development
 
 ```sh
 node scripts/fetch-prices.mjs      # writes public/data/prices.json
+node scripts/snapshot.mjs          # builds/updates the archive in public/history (backfills on first run)
 python3 -m http.server -d public 8000
 ```
 

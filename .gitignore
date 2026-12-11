@@ -1,2 +1,4 @@
 node_modules/
 public/data/
+public/history/
+history-data/

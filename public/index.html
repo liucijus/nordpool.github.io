@@ -45,6 +45,24 @@
     <div class="chart" id="chart-tomorrow"></div>
   </section>
 
+  <section class="chart-block" id="history" hidden>
+    <div class="hist-head">
+      <h2>History</h2>
+      <div class="hist-nav">
+        <button type="button" id="hist-prev" aria-label="Previous month">‹</button>
+        <span id="hist-month-label"></span>
+        <button type="button" id="hist-next" aria-label="Next month">›</button>
+        <input type="date" id="hist-date" aria-label="Pick a day">
+      </div>
+    </div>
+    <p class="hint" id="hist-month-stats"></p>
+    <h3 class="sub-h">Daily average final price (€/kWh) – click a day for details</h3>
+    <div class="chart" id="hist-month-chart"></div>
+    <h3 class="sub-h" id="hist-day-title"></h3>
+    <div class="chart" id="hist-day-chart"></div>
+    <p class="hint">Archived Nord Pool prices, each day priced with the tariff valid on that date.</p>
+  </section>
+
   <details class="panel">
     <summary>Table view</summary>
     <div id="table"></div>

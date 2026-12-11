@@ -1,7 +1,7 @@
 // Lithuanian Nord Pool price viewer — computes final price per 15-min slot.
 import { resolvePeriods, tariffFor, toSettings, validateConfig } from "./tariffs.js";
+import { TZ, local, addDays } from "./time.js";
 
-const TZ = "Europe/Vilnius";
 const STORAGE_KEY = "np-lt-custom-v2";
 const $ = (id) => document.getElementById(id);
 
@@ -9,27 +9,7 @@ let periods = [];    // resolved tariff history from config.json
 let custom = null;   // optional browser-only override, applied to all dates
 let data = null;     // prices.json
 
-// ---------- time helpers (Vilnius local) ----------
-const partsFmt = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
-  hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23",
-  timeZoneName: "shortOffset",
-});
-function local(tSec) {
-  const o = {};
-  for (const p of partsFmt.formatToParts(new Date(tSec * 1000))) o[p.type] = p.value;
-  return {
-    dateKey: `${o.year}-${o.month}-${o.day}`,
-    hour: +o.hour, minute: +o.minute,
-    weekend: o.weekday === "Sat" || o.weekday === "Sun",
-    summer: o.timeZoneName === "GMT+3",
-    hhmm: `${o.hour}:${o.minute}`,
-  };
-}
-function addDays(dateKey, n) {
-  const [y, m, d] = dateKey.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
+// ---------- labels ----------
 const dayLabel = (key) =>
   new Date(key + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
@@ -51,16 +31,16 @@ function isNight(l, s) {
   return !(l.hour >= dayStart && l.hour < dayEnd);
 }
 
-function computeSlots() {
+function computeSlots(prices) {
   // Hourly averages, for periods billed per hour (UTC hours align with Vilnius hours).
   const hourAvg = new Map();
-  for (const { t, p } of data.prices) {
+  for (const { t, p } of prices) {
     const h = t - (t % 3600);
     const a = hourAvg.get(h) || [0, 0];
     a[0] += p; a[1]++; hourAvg.set(h, a);
   }
 
-  return data.prices.map(({ t, p }) => {
+  return prices.map(({ t, p }) => {
     const l = local(t);
     const st = settingsFor(l.dateKey);
     const vat = +st.vat || 0;
@@ -86,6 +66,17 @@ const slotRange = (s) => `${s.l.hhmm}–${local(s.t + 900).hhmm}`;
 
 // ---------- chart ----------
 const tooltip = $("tooltip");
+function showTip(e, html) {
+  tooltip.innerHTML = html;
+  tooltip.hidden = false;
+  const tw = tooltip.offsetWidth, th = tooltip.offsetHeight;
+  let left = e.clientX + 14, top = e.clientY - th - 10;
+  if (left + tw > innerWidth - 8) left = e.clientX - tw - 14;
+  if (top < 8) top = e.clientY + 16;
+  tooltip.style.left = left + "px";
+  tooltip.style.top = top + "px";
+}
+const hideTip = () => (tooltip.hidden = true);
 function niceStep(range, target = 5) {
   const raw = range / target;
   const mag = 10 ** Math.floor(Math.log10(raw));
@@ -159,26 +150,137 @@ function renderChart(el, slots, nowT, yDomain) {
 
   el.querySelectorAll(".hit").forEach((r) => {
     const s = slots[+r.dataset.i];
-    r.addEventListener("mousemove", (e) => {
-      tooltip.innerHTML =
-        `<b>${slotRange(s)}</b><br>Final: <b>${fmt(s.total)} €/kWh</b><br>` +
-        `Nord Pool: ${fmt(s.rawMwh, 2)} €/MWh<br>` +
-        `Energy+margin+VAT: ${fmt(s.energy)}<br>Distribution (${s.zone}): ${fmt(s.dist)}<br><span style="opacity:.7">Tariff from ${s.tariffFrom}</span>`;
-      tooltip.hidden = false;
-      const tw = tooltip.offsetWidth, th = tooltip.offsetHeight;
-      let left = e.clientX + 14, top = e.clientY - th - 10;
-      if (left + tw > innerWidth - 8) left = e.clientX - tw - 14;
-      if (top < 8) top = e.clientY + 16;
-      tooltip.style.left = left + "px";
-      tooltip.style.top = top + "px";
-    });
-    r.addEventListener("mouseleave", () => (tooltip.hidden = true));
+    r.addEventListener("mousemove", (e) => showTip(e,
+      `<b>${slotRange(s)}</b><br>Final: <b>${fmt(s.total)} €/kWh</b><br>` +
+      `Nord Pool: ${fmt(s.rawMwh, 2)} €/MWh<br>` +
+      `Energy+margin+VAT: ${fmt(s.energy)}<br>Distribution (${s.zone}): ${fmt(s.dist)}<br><span style="opacity:.7">Tariff from ${s.tariffFrom}</span>`));
+    r.addEventListener("mouseleave", hideTip);
+  });
+}
+
+// ---------- price history (archive on the `data` branch) ----------
+let histIndex = null;
+const histMonths = new Map();
+let histMonth = null, histDay = null;
+const monthLabel = (m) => new Date(m + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const avg = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+
+async function loadMonth(m) {
+  if (!histMonths.has(m)) {
+    const res = await fetch(`history/${m}.json?v=${encodeURIComponent(histIndex.updated)}`);
+    histMonths.set(m, res.ok ? await res.json() : { days: {} });
+  }
+  return histMonths.get(m);
+}
+
+async function initPriceHistory() {
+  try {
+    const res = await fetch(`history/index.json?v=${Date.now()}`);
+    if (!res.ok) return;
+    histIndex = await res.json();
+  } catch { return; }
+  if (!histIndex.months?.length) return;
+  $("history").hidden = false;
+  const input = $("hist-date");
+  input.min = histIndex.firstDay; input.max = histIndex.lastDay;
+  const wanted = new URLSearchParams(location.search).get("day");
+  histDay = wanted && wanted >= histIndex.firstDay && wanted <= histIndex.lastDay ? wanted : histIndex.lastDay;
+  histMonth = histDay.slice(0, 7);
+  if (wanted) $("history").scrollIntoView();
+  input.addEventListener("change", () => {
+    if (!input.value) return;
+    histDay = input.value; histMonth = histDay.slice(0, 7); renderPriceHistory();
+  });
+  const step = (dir) => {
+    const i = histIndex.months.indexOf(histMonth) + dir;
+    if (i < 0 || i >= histIndex.months.length) return;
+    histMonth = histIndex.months[i]; histDay = null; renderPriceHistory();
+  };
+  $("hist-prev").addEventListener("click", () => step(-1));
+  $("hist-next").addEventListener("click", () => step(1));
+  await renderPriceHistory();
+}
+
+async function renderPriceHistory() {
+  if (!histIndex || !histMonth) return;
+  const mo = await loadMonth(histMonth);
+  const keys = Object.keys(mo.days).sort();
+  const days = keys.map((k) => {
+    const slots = computeSlots(mo.days[k]);
+    const v = slots.map((s) => s.total);
+    return { k, slots, avg: avg(v), min: Math.min(...v), max: Math.max(...v), spot: avg(slots.map((s) => s.rawMwh)) };
+  });
+  if (!histDay || !keys.includes(histDay)) histDay = keys.at(-1);
+  const i = histIndex.months.indexOf(histMonth);
+  $("hist-prev").disabled = i <= 0;
+  $("hist-next").disabled = i >= histIndex.months.length - 1;
+  $("hist-month-label").textContent = monthLabel(histMonth);
+  $("hist-date").value = histDay || "";
+
+  if (days.length) {
+    const all = days.flatMap((d) => d.slots);
+    const vat = settingsFor(histMonth + "-15").vat;
+    $("hist-month-stats").textContent =
+      `${days.length} day(s). Average final price ${fmt(avg(all.map((s) => s.total)))} €/kWh · ` +
+      `Nord Pool average ${fmt(avg(all.map((s) => s.rawMwh)) / 1000 * (1 + vat))} €/kWh incl. VAT ` +
+      `(simple average; your bill weights it by your consumption).`;
+  }
+  renderMonthChart($("hist-month-chart"), days, histMonth);
+
+  const sel = days.find((d) => d.k === histDay);
+  $("hist-day-title").textContent = sel
+    ? `${dayLabel(sel.k)} – final price per 15 min (€/kWh). Min ${fmt(sel.min)}, avg ${fmt(sel.avg)}, max ${fmt(sel.max)}; tariff from ${sel.slots[0].tariffFrom}`
+    : "";
+  if (sel) {
+    const lo = Math.min(0, sel.min), hi = Math.max(sel.max, 0.01), pad = (hi - lo) * 0.06;
+    renderChart($("hist-day-chart"), sel.slots, 0, [lo < 0 ? lo - pad : 0, hi + pad]);
+  } else $("hist-day-chart").innerHTML = "";
+}
+
+function renderMonthChart(el, days, month) {
+  const W = Math.max(300, Math.round(el.clientWidth || 1000));
+  const H = W < 600 ? 180 : 200, ml = 40, mr = 4, mt = 10, mb = 24;
+  const iw = W - ml - mr, ih = H - mt - mb;
+  const [y_, m_] = month.split("-").map(Number);
+  const nDays = new Date(Date.UTC(y_, m_, 0)).getUTCDate();
+  const vals = days.map((d) => d.avg);
+  const lo = Math.min(0, ...vals), hi = Math.max(0.01, ...vals) * 1.06;
+  const y = (v) => mt + ih - ((v - lo) / (hi - lo)) * ih;
+  const colW = iw / nDays, gap = Math.min(2, colW * 0.25);
+  const stepV = niceStep(hi - lo, 4);
+  let g = `<g class="grid">`, axis = `<g class="axis">`;
+  for (let v = Math.ceil(lo / stepV) * stepV; v <= hi + 1e-9; v += stepV) {
+    g += `<line x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}"/>`;
+    axis += `<text x="${ml - 6}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`;
+  }
+  const every = W < 600 ? 5 : 2;
+  for (let d = 1; d <= nDays; d += every) axis += `<text x="${ml + (d - 0.5) * colW}" y="${H - 6}" text-anchor="middle">${d}</text>`;
+  g += `</g>`; axis += `</g>`;
+  const y0 = y(Math.max(lo, 0));
+  let bars = "", hits = "";
+  days.forEach((d, i) => {
+    const day = +d.k.slice(8);
+    const x = ml + (day - 1) * colW + gap / 2;
+    const sel = d.k === histDay;
+    bars += `<path class="bar${sel ? " sel" : ""}" d="${barPath(x, y0, y(d.avg), colW - gap, 3)}"/>`;
+    hits += `<rect class="hit pick" data-i="${i}" x="${ml + (day - 1) * colW}" y="${mt}" width="${colW}" height="${ih}"/>` +
+            `<rect class="hl" x="${x - 1}" y="${y(d.avg) - 1}" width="${colW - gap + 2}" height="${y0 - y(d.avg) + 2}" rx="3"/>`;
+  });
+  el.innerHTML = days.length
+    ? `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily average final price">${g}${bars}${axis}${hits}</svg>`
+    : `<div class="empty">No archived days in this month.</div>`;
+  el.querySelectorAll(".hit").forEach((r) => {
+    const d = days[+r.dataset.i];
+    r.addEventListener("mousemove", (e) => showTip(e,
+      `<b>${dayLabel(d.k)}</b><br>Avg final: <b>${fmt(d.avg)} €/kWh</b><br>Min ${fmt(d.min)} · Max ${fmt(d.max)}<br>Nord Pool avg ${fmt(d.spot, 2)} €/MWh`));
+    r.addEventListener("mouseleave", hideTip);
+    r.addEventListener("click", () => { histDay = d.k; hideTip(); renderPriceHistory(); });
   });
 }
 
 // ---------- page ----------
 function render() {
-  const all = computeSlots();
+  const all = computeSlots(data.prices);
   const nowT = Date.now() / 1000;
   const todayKey = local(nowT).dateKey;
   const tomorrowKey = addDays(todayKey, 1);
@@ -261,7 +363,7 @@ function fillForm() {
   }
   syncModeFields();
 }
-function renderHistory() {
+function renderTariffHistory() {
   const todayKey = local(Date.now() / 1000).dateKey;
   const active = tariffFor(periods, todayKey);
   const rows = periods.map((p) => {
@@ -292,11 +394,11 @@ function wireSettings() {
       night: +f.elements.night.value,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-    loadCustom(); render();
+    loadCustom(); render(); renderPriceHistory();
   });
   $("reset").addEventListener("click", () => {
     localStorage.removeItem(STORAGE_KEY);
-    loadCustom(); fillForm(); render();
+    loadCustom(); fillForm(); render(); renderPriceHistory();
   });
 }
 
@@ -320,10 +422,11 @@ async function main() {
     return;
   }
   fillForm();
-  renderHistory();
+  renderTariffHistory();
   wireSettings();
   render();
-  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
+  await initPriceHistory();
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { render(); renderPriceHistory(); }, 150); });
   setInterval(render, 30_000);                                         // move "now" marker
   setInterval(() => loadData().then(render).catch(() => {}), 15 * 60_000); // pick up new prices
 }

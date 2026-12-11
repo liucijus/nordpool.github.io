@@ -11,7 +11,7 @@ on:
     - cron: "7 */3 * * *"
 
 permissions:
-  contents: read
+  contents: write   # to commit daily price snapshots to the `data` branch
   pages: write
   id-token: write
 
@@ -31,6 +31,31 @@ jobs:
         run: node scripts/check-config.mjs
       - name: Fetch Nord Pool prices (LT)
         run: node scripts/fetch-prices.mjs
+      # Price archive lives on a separate `data` branch so bot commits don't clutter main.
+      - name: Check out price archive (data branch)
+        run: |
+          if git fetch --depth=1 origin data; then
+            git worktree add -B data history-data FETCH_HEAD
+          else
+            echo "No data branch yet - creating it"
+            git worktree add --orphan -b data history-data
+          fi
+      - name: Snapshot complete days into archive
+        run: node scripts/snapshot.mjs history-data/history
+      - name: Commit archive
+        working-directory: history-data
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Archive unchanged"
+          else
+            git -c user.name="github-actions[bot]" \
+                -c user.email="41898699+github-actions[bot]@users.noreply.github.com" \
+                commit -q -m "Price snapshot $(date -u +%F)"
+            git push origin data
+          fi
+      - name: Add archive to site
+        run: mkdir -p public/history && cp history-data/history/*.json public/history/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
