@@ -566,7 +566,11 @@ async function main() {
   await initPriceHistory();
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { render(); renderPriceHistory(); }, 150); });
   setInterval(render, 30_000);                                         // move "now" marker
-  setInterval(() => loadData().then(render).catch(() => {}), 15 * 60_000); // pick up new prices
+  const refresh = () => loadData().then(render).catch(() => {});
+  setInterval(refresh, 15 * 60_000); // pick up new prices
+  // Mobile browsers pause timers in background tabs/PWAs: refresh on return.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+  addEventListener("pageshow", (e) => { if (e.persisted) refresh(); }); // restored from bfcache
 }
 main();
 
