@@ -386,30 +386,40 @@ const duration = (sec) => {
   const m = Math.round(sec / 60), h = Math.floor(m / 60), r = m % 60;
   return h ? (r ? `${h} h ${r} min` : `${h} h`) : `${r} min`;
 };
-function renderNextCheap(all, i, nowT, todayKey) {
-  const from = i >= 0 ? i : all.findIndex((s) => s.t >= nowT);
-  let a = from < 0 ? -1 : all.findIndex((s, k) => k >= from && s.level === "cheap");
-  const lastKnown = all.length ? local(all.at(-1).t + 900) : null;
+// Searches only the slots that are plotted (today + tomorrow), so the period
+// shown is always visible on a chart. Nord Pool's CET delivery day also
+// publishes 00:00–01:00 of the day after tomorrow; that hour is ignored here.
+function renderNextCheap(shown, nowT, todayKey) {
+  const tomorrowKey = addDays(todayKey, 1);
+  const dayWord = (k) => (k === todayKey ? "" : k === tomorrowKey ? "tomorrow " : `${k} `);
+  // Start of a slot, e.g. "tomorrow 03:15".
+  const at = (t) => { const l = local(t); return `${dayWord(l.dateKey)}${l.hhmm}`; };
+  // End of a slot: 00:00 is midnight at the end of the previous day.
+  const until = (t) => {
+    const l = local(t);
+    return l.hhmm === "00:00" ? `${dayWord(addDays(l.dateKey, -1))}midnight` : `${dayWord(l.dateKey)}${l.hhmm}`;
+  };
+  const i = shown.findIndex((s) => nowT >= s.t && nowT < s.t + 900);
+  const from = i >= 0 ? i : shown.findIndex((s) => s.t >= nowT);
+  const a = from < 0 ? -1 : shown.findIndex((s, k) => k >= from && s.level === "cheap");
   if (a < 0) {
+    const lastEnd = shown.length ? shown.at(-1).t + 900 : null;
     $("next-cheap-label").textContent = "Next cheap period";
-    $("next-cheap").innerHTML = `<span class="muted">None in the published prices${lastKnown ? ` (until ${lastKnown.dateKey === todayKey ? "" : "tomorrow "}${lastKnown.hhmm})` : ""}</span>`;
+    $("next-cheap").innerHTML = `<span class="muted">None in the published prices${lastEnd ? ` (until ${until(lastEnd)})` : ""}</span>`;
     return;
   }
   let b = a;
-  while (b + 1 < all.length && all[b + 1].level === "cheap" && all[b + 1].t === all[b].t + 900) b++;
-  const run = all.slice(a, b + 1);
-  const end = all[b].t + 900;
-  const openEnded = b === all.length - 1; // may continue beyond published prices
-  const day = (s) => (s.l.dateKey === todayKey ? "" : s.l.dateKey === addDays(todayKey, 1) ? "tomorrow " : `${s.l.dateKey} `);
-  const endL = local(end);
+  while (b + 1 < shown.length && shown[b + 1].level === "cheap" && shown[b + 1].t === shown[b].t + 900) b++;
+  const run = shown.slice(a, b + 1);
+  const end = shown[b].t + 900;
+  const openEnded = b === shown.length - 1; // may continue past what is plotted
   const avgTotal = avg(run.map((s) => s.total));
-  const lasts = `${openEnded ? "at least " : ""}${duration(end - run[0].t)}`;
   if (i >= 0 && a === i) {
     $("next-cheap-label").textContent = "Cheap now";
-    $("next-cheap").innerHTML = `until <b>${endL.dateKey === todayKey ? "" : "tomorrow "}${endL.hhmm}</b> · ${openEnded ? "at least " : ""}${duration(end - nowT)} left <span class="muted">· avg ${fmt(avgTotal, 3)}</span>`;
+    $("next-cheap").innerHTML = `until <b>${until(end)}</b> · ${openEnded ? "at least " : ""}${duration(end - nowT)} left <span class="muted">· avg ${fmt(avgTotal, 3)}</span>`;
   } else {
     $("next-cheap-label").textContent = "Next cheap period";
-    $("next-cheap").innerHTML = `<b>${day(run[0])}${run[0].l.hhmm}</b> · lasts <b>${lasts}</b> <span class="muted">· avg ${fmt(avgTotal, 3)} · in ${duration(run[0].t - nowT)}</span>`;
+    $("next-cheap").innerHTML = `<b>${at(run[0].t)}</b> · lasts <b>${openEnded ? "at least " : ""}${duration(end - run[0].t)}</b> <span class="muted">· avg ${fmt(avgTotal, 3)} · in ${duration(run[0].t - nowT)}</span>`;
   }
 }
 
@@ -446,7 +456,7 @@ function render() {
     $("now-slot").textContent = "";
     $("now-price").textContent = "–";
   }
-  renderNextCheap(all, i, nowT, todayKey);
+  renderNextCheap([...today, ...tomorrow], nowT, todayKey);
   renderFormula(cur, todayKey);
 
   // Table
